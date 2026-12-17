@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Python parameters and local variables annotated with multiple possible classes
+  no longer attribute calls to the first class as if it were certain.
+
 ### Changed
 
 - Python 3.11 or newer is now required. Python 3.10 reached end of life in

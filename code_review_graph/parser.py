@@ -9257,6 +9257,12 @@ class CodeParser:
                     None,
                 )
             type_node = node.child_by_field_name("type")
+            if type_node is not None and self._python_ambiguous_receiver_annotation(
+                type_node.text.decode("utf-8", errors="replace"),
+            ):
+                if name_node is not None:
+                    result[name_node.text.decode("utf-8", errors="replace")] = ""
+                return result
             self._store_typed_binding(result, name_node, type_node)
 
         elif language == "kotlin" and node.type in (
@@ -10826,6 +10832,8 @@ class CodeParser:
             )
             if annotation is None:
                 return None
+            if self._python_ambiguous_receiver_annotation(annotation):
+                return "unknown", ""
             type_name = self._base_type_name(annotation)
             # An annotation the type reader rejects names a builtin or a
             # container: still evidence, just not a class.
@@ -11162,6 +11170,27 @@ class CodeParser:
             if member and member != "None"
         ]
         return len(others) > 1
+
+    @classmethod
+    def _python_ambiguous_receiver_annotation(cls, annotation: str) -> bool:
+        """Do not choose one class from an explicit union under Optional/Annotated."""
+        try:
+            node = ast.parse(annotation, mode="eval").body
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                node = ast.parse(node.value, mode="eval").body
+            while isinstance(node, ast.Subscript):
+                wrapper = node.value
+                name = wrapper.id if isinstance(wrapper, ast.Name) else (
+                    wrapper.attr if isinstance(wrapper, ast.Attribute) else ""
+                )
+                if name not in {"Optional", "Annotated"}:
+                    break
+                node = node.slice
+                if name == "Annotated" and isinstance(node, ast.Tuple) and node.elts:
+                    node = node.elts[0]
+            return cls._python_annotation_is_union(ast.unparse(node))
+        except (SyntaxError, ValueError):
+            return "|" in annotation
 
     def _python_module_return_annotations(
         self, module_file: str,
